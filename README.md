@@ -218,6 +218,7 @@ footer{padding:3rem 1.5rem;text-align:center;color:var(--muted)}
   function readCols(){ var s=getComputedStyle(document.documentElement); ['--amber','--sky','--violet'].forEach(function(k){cols[k]=s.getPropertyValue(k).trim();}); }
   readCols();
   var scene, camera, renderer, core, wire, group, pts, sprites=[], rings=[];
+  try {
   if (window.THREE) {
     renderer = new THREE.WebGLRenderer({canvas:$('#scene'),antialias:true,alpha:true});
     renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
@@ -262,11 +263,20 @@ footer{padding:3rem 1.5rem;text-align:center;color:var(--muted)}
       var l=new THREE.Line(g,new THREE.LineBasicMaterial({color:k?cols['--violet']:cols['--amber'],transparent:true,opacity:.35})); l.rotation.x=k?-.5:.45; group.add(l); rings.push(l);
     });
   }
+  } catch (err) {
+    console.warn('3D scene could not be initialized:', err);
+    renderer = null;
+    var sceneCanvas = $('#scene');
+    if (sceneCanvas) sceneCanvas.style.display = 'none';
+  }
   var mouse={x:0,y:0}, prog=0, tx=0, W,H;
   function resize(){ W=innerWidth; H=innerHeight; mobile=W<700; if(renderer){ renderer.setSize(W,H,false); camera.aspect=W/H; camera.updateProjectionMatrix(); } }
   resize(); addEventListener('resize',function(){resize(); if(reduce) render(0);});
   addEventListener('pointermove',function(e){ mouse.x=e.clientX/W-.5; mouse.y=e.clientY/H-.5; });
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change',function(){ readCols(); if(!renderer)return; wire.material.color.set(cols['--sky']); core.material.color.set(cols['--amber']); pts.material.color.set(cols['--violet']); });
+  var darkQuery = matchMedia('(prefers-color-scheme: dark)');
+  var onThemeChange = function(){ readCols(); if(!renderer)return; wire.material.color.set(cols['--sky']); core.material.color.set(cols['--amber']); pts.material.color.set(cols['--violet']); };
+  if (darkQuery.addEventListener) darkQuery.addEventListener('change', onThemeChange);
+  else if (darkQuery.addListener) darkQuery.addListener(onThemeChange);
   function render(time){
     if(!renderer) return;
     var ang=time*.0004;
@@ -289,8 +299,11 @@ footer{padding:3rem 1.5rem;text-align:center;color:var(--muted)}
     renderer.render(scene,camera);
   }
   var running=true;
-  function loop(t){ if(running) render(t); requestAnimationFrame(loop); }
-  document.addEventListener('visibilitychange',function(){ running=!document.hidden; });
+  function loop(t){ if(!running) return; render(t); requestAnimationFrame(loop); }
+  document.addEventListener('visibilitychange',function(){
+    running=!document.hidden;
+    if(running && !reduce) requestAnimationFrame(loop);
+  });
   if(reduce) render(0); else requestAnimationFrame(loop);
 
   // ---- scroll: progress, timeline ----
@@ -366,6 +379,7 @@ footer{padding:3rem 1.5rem;text-align:center;color:var(--muted)}
   var nav0=performance.getEntriesByType&&performance.getEntriesByType('navigation')[0];
   $('#bLoad').textContent=nav0?Math.round(nav0.domContentLoadedEventEnd):'n/a';
   if(renderer){ $('#bParts').textContent=(pts.geometry.attributes.position.count+MN).toLocaleString(); $('#bDpr').textContent=renderer.getPixelRatio(); }
+  else { $('#bParts').textContent='n/a'; $('#bCalls').textContent='n/a'; $('#bTris').textContent='n/a'; $('#bDpr').textContent='n/a'; }
   var frames=0, lastT=performance.now();
   (function cnt(now){ frames++; if(now-lastT>=1000){ $('#bFps').textContent=reduce?'static':Math.round(frames*1000/(now-lastT)); frames=0; lastT=now;
       if(renderer){ $('#bCalls').textContent=renderer.info.render.calls; $('#bTris').textContent=renderer.info.render.triangles.toLocaleString(); } }
@@ -383,7 +397,18 @@ footer{padding:3rem 1.5rem;text-align:center;color:var(--muted)}
     var d=new FormData(e.target), body='Name: '+d.get('name')+'\nEmail: '+d.get('email')+'\nType: '+d.get('type')+'\nTimeline: '+d.get('timeline')+'\n\n'+d.get('message');
     $('#aMsg').textContent='Opening your email app. If nothing opens, email hello@zohaibshah.dev directly.';
     location.href='mailto:hello@zohaibshah.dev?subject='+encodeURIComponent('Message: '+d.get('type'))+'&body='+encodeURIComponent(body); });
-  $('#copy').addEventListener('click',function(){ var b=this; try{ navigator.clipboard.writeText('hello@zohaibshah.dev'); b.textContent='Copied'; }catch(x){ b.textContent='Copy it from the link'; } setTimeout(function(){ b.textContent='Copy email'; },1800); });
+  $('#copy').addEventListener('click',function(){
+    var b=this, email='hello@zohaibshah.dev';
+    function feedback(message){ b.textContent=message; setTimeout(function(){ b.textContent='Copy email'; },1800); }
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(email).then(function(){ feedback('Copied'); }).catch(function(){ feedback('Copy it from the link'); });
+    } else {
+      var temp=document.createElement('textarea'); temp.value=email; temp.setAttribute('readonly','');
+      temp.style.position='absolute'; temp.style.left='-9999px'; document.body.appendChild(temp); temp.select();
+      var copied=false; try{ copied=document.execCommand('copy'); }catch(err){}
+      temp.remove(); feedback(copied?'Copied':'Copy it from the link');
+    }
+  });
 })();
 </script>
 </body>
